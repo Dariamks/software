@@ -69,20 +69,6 @@ GUI 启动先显示登录页，输入配置的账号、密码后才能进入。�
 
 本地授权记录保存在 Windows 的 `%LOCALAPPDATA%/SinglePaymentTool/activation.sqlite3` 或 macOS 的 `~/Library/Application Support/SinglePaymentTool/activation.sqlite3`。本地检查包含时间回拨检查，但无法抵抗修改程序、删除记录或更换系统用户；需要严格授权时应改用服务端校验。旧 EXE 和源码命令行入口不具备这次新增的 GUI 限制。
 
+## 登录
 
-## 激活码续期（管理员）
-
-客户先升级到支持通用激活码的 GUI 一次，之后无需为续期重新安装。登录页或主界面点击“激活码续期”，直接输入管理员提供的通用激活码，无需提供机器码。
-
-管理员在自己的 Mac 项目目录执行：
-
-```bash
-./.venv/bin/python generate_activation.py --kind day
-./.venv/bin/python generate_activation.py --kind permanent
-```
-
-把输出的整段激活码发给客户粘贴。day 在原有效期与当前时间中的较晚时间上增加 24 小时；permanent 永久解除期限，但仍需账号密码登录。同一个通用码可以发给多台电脑，不限制台数；每个码在每台电脑的本地授权记录中只能使用一次。旧版机器绑定码继续有效。激活前从未登录的用户会先激活原有一天试用，再增加一天。
-
-管理员私钥保存在 `~/.single-payment-admin/signing-key.pem`，请单独安全备份，不要发送给客户或提交 GitHub。丢失私钥后无法继续为已发布的公钥生成有效激活码。EXE 只包含验证公钥，打包入口不导入生成工具。
-
-这是离线授权，签名可以防止自行伪造续期码，但不能阻止有源码的人修改程序，也不能防止删除或还原本地授权数据库。
+GUI 启动后需要使用账号密码登录，登录成功即可使用，不再有有效期、机器码或激活码限制。

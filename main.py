@@ -5,7 +5,6 @@ import os
 import re
 import threading
 import tkinter as tk
-from datetime import datetime
 from tkinter import messagebox, ttk
 
 from batch_single_payment import InputRow, process_one, resolve_review_user_id
@@ -13,7 +12,6 @@ from single_payment_processor_recovered import SinglePaymentProcessor, ReviewerL
 from reviewers import reviewer_options
 from result_display import format_result
 from parallel_batch import run_parallel
-from access_control import AccessError, LicenseExpired, LocalLicense
 
 
 class App(tk.Tk):
@@ -24,14 +22,12 @@ class App(tk.Tk):
         self.minsize(700, 500)
         self.processor = SinglePaymentProcessor(base_url=os.getenv("FUJFU_BASE_URL"))
         self.stop_event = threading.Event()
-        self.license = LocalLicense()
-        self.access_valid = False
         self.running = False
         self._build_login()
 
     def _build_login(self):
-        self.geometry("460x430")
-        self.minsize(440, 420)
+        self.geometry("460x350")
+        self.minsize(440, 340)
         self.configure(bg="#f4f7fb")
         self.login_panel = tk.Frame(self, bg="#f4f7fb", padx=36, pady=26)
         self.login_panel.pack(fill="both", expand=True)
@@ -44,99 +40,26 @@ class App(tk.Tk):
         self.login_password = ttk.Entry(self.login_panel, show="*")
         self.login_password.pack(fill="x", pady=(4, 16))
         ttk.Button(self.login_panel, text="登录", command=self._login).pack(fill="x")
-        ttk.Button(self.login_panel, text="激活码续期 / 永久解锁", command=self._activation_dialog).pack(fill="x", pady=(10, 0))
-        tk.Label(self.login_panel, text="首次成功登录起可使用 24 小时，重启不会重置。",
+        tk.Label(self.login_panel, text="登录成功后即可使用本软件。",
                  bg="#f4f7fb", fg="#718096", wraplength=360).pack(pady=16)
         self.login_password.bind("<Return>", lambda event: self._login())
         self.login_account.focus_set()
 
     def _login(self):
+        from access_control import AccessError
         try:
-            self.license.login(self.login_account.get(), self.login_password.get())
-        except LicenseExpired as exc:
-            self._activation_dialog(str(exc))
-            return
+            if not __import__('access_control').verify_credentials(
+                    self.login_account.get(), self.login_password.get()):
+                raise AccessError("账号或密码错误")
         except AccessError as exc:
             messagebox.showerror("无法登录", str(exc))
             return
         self.login_password.delete(0, "end")
         self.login_panel.destroy()
-        self.access_valid = True
         self.geometry("820x620")
         self.minsize(700, 500)
         self._build()
-        self.log(self._license_label())
-        self.after(1000, self._watch_access)
-
-    def _check_access(self):
-        try:
-            self.license.check()
-        except AccessError as exc:
-            self.access_valid = False
-            self.stop_event.set()
-            self._set_running(self.running)
-            self.log(str(exc) + "；不再启动新合同，已开始的交易处理完毕后停止。")
-            if isinstance(exc, LicenseExpired):
-                self._activation_dialog(str(exc))
-            else:
-                messagebox.showerror("使用期限", str(exc))
-            return False
-        return True
-
-    def _watch_access(self):
-        if self._check_access():
-            self.after(1000, self._watch_access)
-
-    def _license_label(self):
-        if self.license.permanent:
-            return "授权状态：永久解锁"
-        return "使用期限至：" + datetime.fromtimestamp(self.license.expires_at).strftime("%Y-%m-%d %H:%M:%S")
-
-    def _activation_dialog(self, notice=""):
-        existing = getattr(self, 'activation_window', None)
-        if existing is not None and existing.winfo_exists():
-            if notice:
-                self.activation_notice.set(notice)
-            existing.lift()
-            self.activation_input.focus_set()
-            return
-        dialog = tk.Toplevel(self)
-        self.activation_window = dialog
-        dialog.title("激活码续期")
-        dialog.geometry("580x430")
-        dialog.minsize(560, 410)
-        dialog.transient(self)
-        frame = ttk.Frame(dialog, padding=20)
-        frame.pack(fill="both", expand=True)
-        self.activation_notice = tk.StringVar(value=notice or "可续期一天或永久解锁，到期后也可以在这里激活。")
-        ttk.Label(frame, textvariable=self.activation_notice, foreground="#b45309",
-                  wraplength=500).pack(anchor="w", pady=(0, 12))
-        ttk.Label(frame, text="向管理员获取通用激活码，无需提供机器码。", wraplength=500).pack(anchor="w")
-        ttk.Label(frame, text="同一码可用于多台电脑，在每台电脑上仅可激活一次。", wraplength=500).pack(anchor="w", pady=(8, 0))
-        ttk.Label(frame, text="粘贴激活码").pack(anchor="w", pady=(16, 4))
-        code = tk.Text(frame, height=4, wrap="char")
-        self.activation_input = code
-        code.pack(fill="both", expand=True)
-        def redeem():
-            try:
-                self.license.redeem(code.get("1.0", "end").strip())
-            except AccessError as exc:
-                messagebox.showerror("激活失败", str(exc), parent=dialog)
-                return
-            if hasattr(self, 'execute_btn'):
-                was_valid = self.access_valid
-                self.access_valid = True
-                self._set_running(self.running)
-                self.log(self._license_label())
-                if not was_valid:
-                    self.after(1000, self._watch_access)
-            messagebox.showinfo("激活成功", self._license_label(), parent=dialog)
-            dialog.destroy()
-        self.activation_submit = ttk.Button(frame, text="确认激活", command=redeem)
-        self.activation_submit.pack(pady=(12, 0))
-        dialog.update_idletasks()
-        dialog.minsize(max(560, frame.winfo_reqwidth()), max(410, frame.winfo_reqheight()))
-        code.focus_set()
+        self.log("登录成功")
 
     def _build(self):
         self.configure(bg="#f4f7fb")
@@ -152,7 +75,6 @@ class App(tk.Tk):
         header = tk.Frame(self, bg="#1f3a5f", height=76)
         header.pack(fill="x")
         header.pack_propagate(False)
-        ttk.Button(header, text="激活码续期", command=self._activation_dialog).pack(side="right", padx=20)
         tk.Label(header, text="单笔划扣工具", bg="#1f3a5f", fg="white",
                  font=("Arial", 19, "bold")).pack(anchor="w", padx=24, pady=(13, 0))
         tk.Label(header, text="批量查询、划扣与复核", bg="#1f3a5f", fg="#c8d6e8",
@@ -368,8 +290,6 @@ class App(tk.Tk):
         if self.reviewer_loading:
             messagebox.showinfo('请稍候', '正在加载复核人列表')
             return
-        if not self._check_access():
-            return
         if not self.set_token():
             return
         contracts = self._items()
@@ -393,7 +313,6 @@ class App(tk.Tk):
         token, job_no, workers = settings
 
         def factory():
-            self.license.check()
             processor = SinglePaymentProcessor(base_url=os.getenv("FUJFU_BASE_URL"))
             processor.set_token(token)
             return processor
@@ -433,7 +352,7 @@ class App(tk.Tk):
 
     def _set_running(self, running):
         self.running = running
-        state = tk.DISABLED if running or not self.access_valid else tk.NORMAL
+        state = tk.DISABLED if running else tk.NORMAL
         self.query_btn.configure(state=state)
         self.execute_btn.configure(state=state)
         self.stop_btn.configure(state=tk.NORMAL if running else tk.DISABLED)
