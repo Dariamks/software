@@ -19,10 +19,29 @@ class LicenseExpired(AccessError):
     pass
 
 
+_LOGIN_CREDENTIALS = {
+    '13713533367': (
+        b'single-payment-login-v1',
+        'b4ba27a7cab12b7b62674bb0c1e30837857ed84fcf1fe7682dc55de2a87cf847',
+    ),
+    '18038419224': (
+        b'e8489ddfefee5933e25ee14bc95694a6',
+        'e1a02377a6ebf6d449f53bbede2d0b739f51e32cf67c878c5b845818a0acd83a',
+    ),
+    '13559653190': (
+        b'e667d39cd236cbc53a98232f3c6dfe49',
+        'ae9a926cfdd1231245c793fe43be5fa81c6dd64e4279c50998bd53644f247cdf',
+    ),
+}
+
+
 def verify_credentials(account, password):
-    digest = hashlib.pbkdf2_hmac('sha256', password.encode(), b'single-payment-login-v1', 240000).hex()
-    return account.strip() == '13713533367' and hmac.compare_digest(
-        digest, 'b4ba27a7cab12b7b62674bb0c1e30837857ed84fcf1fe7682dc55de2a87cf847')
+    credentials = _LOGIN_CREDENTIALS.get(account.strip())
+    if credentials is None:
+        return False
+    salt, expected_digest = credentials
+    digest = hashlib.pbkdf2_hmac('sha256', password.encode(), salt, 240000).hex()
+    return hmac.compare_digest(digest, expected_digest)
 
 
 def license_path():
